@@ -126,6 +126,14 @@ tr.row:hover td{background:var(--panel)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px}
 .chips button,.chips label{min-height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
 .chips button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tools{margin-top:14px;display:grid;gap:8px}
+.tools .chips{margin-top:0}
+.trow{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:8px}
+.tl{font-size:13px;font-weight:700;color:var(--soft);text-transform:uppercase;letter-spacing:.04em}
+.chips small{font-weight:600;opacity:.6}
+.chips .flip{border-style:dashed}
+.chips .clr{border:0;text-decoration:underline;background:none}
+@media(max-width:600px){.trow{grid-template-columns:1fr}.tl:empty{display:none}}
 .chips input{width:18px;height:18px;accent-color:var(--ink)}
 .chips button:focus-visible,.chips label:focus-within{outline:3px solid var(--plate);outline-offset:2px}
 .divi{font-size:13px;font-weight:700;color:var(--soft);padding:14px 10px 4px;border-top:1px solid var(--line);margin-top:6px}
@@ -143,7 +151,7 @@ tr.divi td{font-size:13px;font-weight:700;color:var(--soft);padding-top:18px;bac
 <header class="top">
   <div>
     <h1>5-door hatchbacks up to £3,500 near Portsmouth</h1>
-    <p>Toyota, Hyundai and Kia first, then other makes. Petrol only, 4-cylinder engines only, road tax under £100 a year, no French cars, no Cat S/C/D/N write-offs. From AutoTrader, CarGurus and Cazoo (which carries the local dealers' stock), within 50 miles. I also checked Griffin Motors in Southsea on 7 December: none of its cars fit (its one i10 is sold). Cars with a bad MOT record are left out. Cheapest first. Data from 6 December 2026.</p>
+    <p>Toyota, Hyundai and Kia first, then other makes. Petrol only, 4-cylinder engines only, road tax under £100 a year, no French cars, no Cat S/C/D/N write-offs. From AutoTrader, CarGurus and Cazoo (which carries the local dealers' stock), within 50 miles. On 7 December I also checked local dealers' own stock: Griffin Motors (Southsea), Walker Car Sales (North End), Pompey Car Sales (Stamshaw), Trophy Car Sales (Copnor), Red Sparrow Motors (Southsea), Copnor Road Car Sales, Purbrook Motor Company, and Kiss Cars and OWG Cars (Fareham). None had a car that passes these rules: their cheap cars are 3-cylinder, diesel or French, or pay £170+ tax. Cars with a bad MOT record are left out. Data from 6–7 December 2026.</p>
     <nav class="seg" id="seg" aria-label="Gearbox"></nav>
   </div>
   <div class="facts" id="facts"></div>
@@ -215,10 +223,29 @@ const year=c=>c.title.slice(0,4);
 const pos=c=>c.seller?.lat&&!c.x.approx?[c.seller.lat,c.seller.lng,false]:c.x.ll?[...c.x.ll,true]:[...(TOWN[c.slug]||[HOME.lat,HOME.lng]),true];
 const checked=c=>mh(c).length>0;
 const SRCURL={AutoTrader:'AutoTrader',Cazoo:'Cazoo',CarGurus:'CarGurus'};
-let mk='all',onlyChk=false;
-try{mk=localStorage.getItem('hs-mk')||'all';onlyChk=localStorage.getItem('hs-chk')==='1'}catch(e){}
-const passF=c=>(mk==='all'||(mk==='other'?!c.x.pri:c.make.toLowerCase()===mk))&&(!onlyChk||checked(c));
-const divi=(c,i,arr,row)=>(!c.x.pri&&(i===0||arr[i-1].x.pri))?(row?'<tr class="divi"><td colspan="11">Other makes (not Toyota, Hyundai or Kia)</td></tr>':'<div class="divi">Other makes</div>'):'';
+let mk='all',onlyChk=false,mi=0,srt='rel',dir=1;
+const LS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+try{mk=localStorage.getItem('hs-mk')||'all';onlyChk=localStorage.getItem('hs-chk')==='1';mi=+localStorage.getItem('hs-mi')||0;srt=localStorage.getItem('hs-sort')||'rel';dir=localStorage.getItem('hs-dir')==='-1'?-1:1}catch(e){}
+if(!['rel','miles','age'].includes(srt))srt='rel';
+const regKey=c=>{const m=kv(c,'Registration').match(/(\d{4})\s*\((\d{2}) reg\)/);return m?+m[1]+(+m[2]>=50?.5:0):+year(c)};
+const MI=[[0,'Any'],[50000,'Under 50,000'],[75000,'Under 75,000'],[100000,'Under 100,000']];
+const SORTS={rel:['Relevance','Best first','Best last'],miles:['Mileage','Lowest first','Highest first'],age:['Age','Newest first','Oldest first']};
+const passF=c=>(mk==='all'||c.make.toLowerCase()===mk)&&(!mi||miles(c)<mi)&&(!onlyChk||checked(c));
+const sortCars=a=>{const k={rel:c=>c.x.rank,miles:c=>miles(c),age:c=>-regKey(c)}[srt];return a.sort((x,y)=>dir*(k(x)-k(y))||x.x.rank-y.x.rank)};
+const nFilt=()=>(mk!=='all')+(!!mi)+onlyChk;
+function ctrls(){
+  const makes=[...new Set(all.filter(c=>c.group===grp).map(c=>c.make))].sort();
+  if(mk!=='all'&&!makes.some(m=>m.toLowerCase()===mk))mk='all';
+  const cnt=m=>all.filter(c=>c.group===grp&&c.make===m).length;
+  const S=SORTS[srt];
+  return `<div class="tools" id="chips">
+  <div class="trow" role="group" aria-label="Make"><span class="tl">Make</span><div class="chips"><button data-mk="all" class="${mk==='all'?'on':''}" aria-pressed="${mk==='all'}">All</button>${makes.map(m=>`<button data-mk="${esc(m.toLowerCase())}" class="${mk===m.toLowerCase()?'on':''}" aria-pressed="${mk===m.toLowerCase()}">${esc(m)} <small>${cnt(m)}</small></button>`).join('')}</div></div>
+  <div class="trow" role="group" aria-label="Mileage"><span class="tl">Mileage</span><div class="chips">${MI.map(([v,l])=>`<button data-mi="${v}" class="${mi===v?'on':''}" aria-pressed="${mi===v}">${l}</button>`).join('')}</div></div>
+  <div class="trow" role="group" aria-label="Sort"><span class="tl">Sort by</span><div class="chips">${Object.entries(SORTS).map(([k,v])=>`<button data-sort="${k}" class="${srt===k?'on':''}" aria-pressed="${srt===k}">${v[0]}</button>`).join('')}<button class="flip" id="flip" aria-label="Reverse order: now ${dir>0?S[1]:S[2]}"><span aria-hidden="true">${dir>0?'↑':'↓'}</span> ${dir>0?S[1]:S[2]}</button></div></div>
+  <div class="trow"><span class="tl"></span><div class="chips"><label><input type="checkbox" id="chk" ${onlyChk?'checked':''}>MOT history checked only</label>${nFilt()?'<button id="clr" class="clr">Clear filters</button>':''}</div></div>
+  </div>`;
+}
+const divi=(c,i,arr,row)=>srt==='rel'&&dir>0&&(!c.x.pri&&(i===0||arr[i-1].x.pri))?(row?'<tr class="divi"><td colspan="11">Other makes (not Toyota, Hyundai or Kia)</td></tr>':'<div class="divi">Other makes</div>'):'';
 
 function rail(active){
   $('#rail').innerHTML=`<a class="ov ${active?'':'on'}" href="${ovHash()}"><span class="rank pick">★</span>${GRP[grp].label}s: overview, map and comparison</a>`+
@@ -229,13 +256,12 @@ function overview(){
   const best=cars[0],auto=grp==='auto';
   const priv=cars.filter(c=>c.seller.type==='PRIVATE');
   const unchk=cars.filter(c=>!checked(c)).length;
-  const MK=[['all','All makes'],['toyota','Toyota'],['hyundai','Hyundai'],['kia','Kia'],['other','Other makes']];
   if(!cars.length&&!all.some(c=>c.group===grp)){$('#view').innerHTML=`<h2>No ${auto?'automatics':'manuals'} pass your rules</h2><p class="note" style="font-size:16px">${auto?'Automatics under £3,500 nearby have bigger engines with £170+ road tax, or 3-cylinder engines. The one that passed (a 2008 Prius in Bracknell) has 2 dangerous MOT defects and 4 fails since 2022, so I left it out.':''}</p>`;return}
-  if(!cars.length){$('#view').innerHTML=`<h2>No ${auto?'automatics':'manuals'} match these filters</h2><div class="chips" id="chips">${MK.map(([k,l])=>`<button data-mk="${k}" class="${mk===k?'on':''}">${l}</button>`).join('')}<label><input type="checkbox" id="chk" ${onlyChk?'checked':''}>MOT history checked only</label></div>`;bindChips();return}
+  if(!cars.length){$('#view').innerHTML=`<h2>No ${auto?'automatics':'manuals'} match these filters</h2>${ctrls()}`;bindChips();return}
   $('#view').innerHTML=`
   <h2>${cars.length===1?`1 ${auto?'automatic':'manual'} fits, at ${gbp(cars[0].price)}`:`${cars.length} promising ${auto?'automatics':'manuals'}, from ${gbp(Math.min(...cars.map(c=>c.price)))} to ${gbp(Math.max(...cars.map(c=>c.price)))}`}</h2>
-  <p class="note" style="font-size:16px;margin-top:6px">Sorted cheapest first. ${cars.some(c=>c.x.pick)?`<span class="rank pick">★</span>Yellow numbers are my top picks: ${cars.filter(c=>c.x.pick).map(c=>esc(name(c))).join(', ')}. `:'No top pick here: check its MOT history first. '}${auto?'I skipped robotised gearboxes (Dualogic, Powershift, DSG and similar).':'Higher-mileage cars are included where the history is good.'} Tap any car, pin or row to open it.</p>
-  <div class="chips" id="chips" role="group" aria-label="Filter">${MK.map(([k,l])=>`<button data-mk="${k}" class="${mk===k?'on':''}" aria-pressed="${mk===k}">${l}</button>`).join('')}<label><input type="checkbox" id="chk" ${onlyChk?'checked':''}>MOT history checked only</label></div>
+  <p class="note" style="font-size:16px;margin-top:6px">${srt==='rel'?(dir>0?'Sorted by relevance: Toyota, Hyundai and Kia first, then cheapest first.':'Sorted by relevance, reversed.'):`Sorted by ${SORTS[srt][0].toLowerCase()}, ${(dir>0?SORTS[srt][1]:SORTS[srt][2]).toLowerCase()}.`} The numbers stay with each car. ${cars.some(c=>c.x.pick)?`<span class="rank pick">★</span>Yellow numbers are my top picks: ${cars.filter(c=>c.x.pick).map(c=>esc(name(c))).join(', ')}. `:'No top pick here: check its MOT history first. '}${auto?'I skipped robotised gearboxes (Dualogic, Powershift, DSG and similar).':'Higher-mileage cars are included where the history is good.'} Tap any car, pin or row to open it.</p>
+  ${ctrls()}
   <div class="ovgrid">
     <div><div class="fig" id="map"><svg role="img" aria-label="Map of the cars around Portsmouth"></svg></div>
       <div class="legend"><span>● Dealer (exact address)</span><span>○ Private seller (town centre only)</span><span>Rings: 10, 25 and 50 miles from Portsmouth</span>${cars.length>30?'<span>Only top picks are labelled; filter by make to see fewer pins</span>':''}</div></div>
@@ -257,7 +283,11 @@ function overview(){
 }
 
 function bindChips(){
-  document.querySelectorAll('#chips [data-mk]').forEach(b=>b.onclick=()=>{mk=b.dataset.mk;try{localStorage.setItem('hs-mk',mk)}catch(e){}route()});
+  document.querySelectorAll('#chips [data-mk]').forEach(b=>b.onclick=()=>{mk=b.dataset.mk;LS('hs-mk',mk);route()});
+  document.querySelectorAll('#chips [data-mi]').forEach(b=>b.onclick=()=>{mi=+b.dataset.mi;LS('hs-mi',mi);route()});
+  document.querySelectorAll('#chips [data-sort]').forEach(b=>b.onclick=()=>{if(srt===b.dataset.sort)dir=-dir;else{srt=b.dataset.sort;dir=1}LS('hs-sort',srt);LS('hs-dir',dir);route()});
+  const fl=$('#flip');if(fl)fl.onclick=()=>{dir=-dir;LS('hs-dir',dir);route()};
+  const cl=$('#clr');if(cl)cl.onclick=()=>{mk='all';mi=0;onlyChk=false;LS('hs-mk','all');LS('hs-mi',0);LS('hs-chk','0');route()};
   const cb=$('#chk');if(cb)cb.onchange=()=>{onlyChk=cb.checked;try{localStorage.setItem('hs-chk',onlyChk?'1':'0')}catch(e){}route()};
 }
 
@@ -386,7 +416,7 @@ function gallery(n){
 function route(){
   const h=location.hash.slice(1);const c=all.find(x=>x.slug===h);
   grp=c?c.group:(h==='automatic'?'auto':'manual');
-  cars=all.filter(x=>x.group===grp&&(c===x||passF(x)));
+  cars=sortCars(all.filter(x=>x.group===grp&&(c===x||passF(x))));
   $('#seg').innerHTML=Object.entries(GRP).map(([k,g])=>`<a href="#${g.hash}" class="${k===grp?'on':''}" ${k===grp?'aria-current="page"':''}>${g.label}<span>${all.filter(x=>x.group===k).length}</span></a>`).join('');
   const pr=cars.length?cars.map(x=>x.price):[0];
   $('#facts').innerHTML=`<div><b>${cars.length}</b><span>${GRP[grp].plural}</span></div><div><b>${gbp(Math.min(...pr))}–${gbp(Math.max(...pr))}</b><span>price range</span></div><div><b>${cars.reduce((a,x)=>a+x.images.length,0)}</b><span>photos</span></div>`;
